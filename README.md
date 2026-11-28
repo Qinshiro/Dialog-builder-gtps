@@ -33,3 +33,14 @@ Reference: <https://dash.gtps.cloud/docs/type0>
 ## Deploy to Vercel
 
 The folder is a static site and can be imported as a Vercel project with no build command and no output directory. This prototype has not been deployed.
+
+## GTPS Cloud Lua API docs
+
+The complete reference and script recipes are in [`docs/`](docs/):
+
+1. [Player, callbacks, global functions, and World](docs/01-PLAYER-CALLBACKS-GLOBALS-WORLD.md)
+2. [Classes, utilities, and Discord API](docs/02-CLASSES-UTILITIES-DISCORD.md)
+3. [Roles, titles, assets, Playmods, and button colors](docs/03-ADDITIONAL-REFERENCE.md)
+4. [Lua script examples](docs/04-LUA-SCRIPT-EXAMPLES.md)
+
+The reference is based on [GTPS Cloud Original Lua Docs](https://dash.gtps.cloud/docs/type0). Check signatures and behavior against the live docs and your server build before using scripts in production.
