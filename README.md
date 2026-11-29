@@ -17,7 +17,7 @@ You can also open `index.html` directly, though serving the folder locally is mo
 ## Included
 
 - Visual dialog canvas with text, item labels, textboxes, inputs, freely positioned buttons, checkboxes, dropdowns, spacers, and raw syntax lines
-- Preview uses the Type 1 button canvas size (540 × 256) and scales proportionally on mobile; buttons snap to its visible 20 px grid when dragged; touch phones retain the mobile tabs even when the browser requests Desktop site
+- Preview scales the Type 1 button canvas (base 540 × 256) with the game viewport short edge; the 20 px design grid scales with it, including on touch phones using Desktop site
 - Type 1 server/client package generation with button IDs routed through native dialog responses
 - Lua generation, copy, and `.lua` download
 - Raw dialog string import; unrecognized rows stay as raw lines
