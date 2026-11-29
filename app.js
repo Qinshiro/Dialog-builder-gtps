@@ -186,7 +186,7 @@
     if(e.type==="label") fields+=`<div class="field-row">${propField("size","Text size",e.size,{type:"select",options:[["small","Small"],["big","Big"]]})}${propField("align","Alignment",e.align,{type:"select",options:[["left","Left"],["center","Center"],["right","Right"]]})}</div>`;
     if(e.type==="textbox") fields+=propField("style","Textbox style",e.style,{type:"select",options:[["small","Small"],["large","Large"]]});
     if(e.type==="spacer") fields+=propField("size","Spacer size",e.size,{type:"select",options:[["small","Small"],["medium","Medium"],["big","Big"]]});
-    if(e.type==="input") fields+=propField("label","Label",e.label)+propField("name","Input name",e.name)+`<div class="field-row">${propField("value","Default value",e.value)}${propField("width","Width",e.width,{type:"number",min:50,max:400})}</div>`+propField("inputType","Input type",e.inputType,{type:"select",options:[["text","Text"],["number","Number"]]});
+    if(e.type==="input") fields+=propField("label","Label",e.label)+propField("name","Input name",e.name)+`<div class="field-row">${propField("value","Default value",e.value)}${propField("width","Max characters",e.width,{type:"number",min:1,max:400})}</div>`;
     if(e.type==="button") {
       fields+=propField("label","Button label",e.label)+propField("id","Button ID",e.id);
       fields+=`<div class="field"><label>Position and size · percent</label><div class="field-row">${[["x","X",e.x],["y","Y",e.y],["width","Width",e.width],["height","Height",e.height]].map(([key,label,value])=>`<div><label>${label}</label><input type="number" data-position-prop="${key}" min="0" max="100" step="1" value="${Math.round((Number(value)||0)*100)}"></div>`).join("")}</div><div class="footer-help">Drag the button directly in the preview or enter its X/Y and size.</div></div>`;
@@ -205,7 +205,7 @@
     if(e.type==="label_icon") return `add_label_with_icon|${lua(e.size||"small")}|${lua(e.text)}|${lua(e.align||"left")}|${Number(e.icon)||0}|`;
     if(e.type==="textbox") return `add_textbox|${lua(e.text)}|${lua(e.style||"small")}|`;
     if(e.type==="small_text") return `add_smalltext|${lua(e.text)}|`;
-    if(e.type==="input") return `add_text_input|${lua(e.name)}|${lua(e.label)}|${lua(e.value)}|${Number(e.width)||120}|${lua(e.inputType||"text")}|`;
+    if(e.type==="input") return `add_text_input|${lua(e.name)}|${lua(e.label)}|${lua(e.value)}|${Number(e.width)||120}|`;
     if(e.type==="button") return "";
     if(e.type==="checkbox") return `add_checkbox|${lua(e.name)}|${lua(e.label)}|${e.checked?1:0}|`;
     if(e.type==="dropdown") return `add_dropdown|${lua(e.name)}|${lua(e.label)}|${lua(e.options)}|${Number(e.selected)||0}|`;
