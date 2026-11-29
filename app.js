@@ -235,7 +235,7 @@
     lines.push("}","", "local function showDialog(event, dialogId)", "    local body = dialogBodies[dialogId]", "    if not body then return end", "    gt.player.send_variant(event.owner, event.session, event.member, {", "        name = \"OnDialogRequest\",", "        args = {{type = \"string\", value = body}},", "    })", "end", "");
     if(project.trigger?.type==="command"){
       const entry=project.dialogs.find(d=>d.isEntry)||project.dialogs[0];
-      lines.push(`gt.command.register(${quote(String(project.trigger.command||"menu").trim().replace(/^\\/+/,"").toLowerCase())}, function(event)`, `    showDialog(event, ${quote(entry.id)})`, "end)", "");
+      lines.push(`gt.command.register(${quote(String(project.trigger.command||"menu").trim().replace(/^[/]+/,"").toLowerCase())}, function(event)`, `    showDialog(event, ${quote(entry.id)})`, "end)", "");
     } else lines.push("-- Manual trigger selected: call showDialog(event, \"dialog_id\") from a Type 1 server event.", "");
     lines.push("gt.on(\"player.dialog_response\", function(event)");
     for(const d of project.dialogs){
