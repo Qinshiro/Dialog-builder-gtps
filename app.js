@@ -59,6 +59,22 @@
     d.elements?.forEach(e => { if(e.type!=="button")return; if(e.x==null||e.y==null||e.width==null||e.height==null)placeButtonOnGrid(e,buttonIndex); buttonIndex++; });
   });
 
+  const getNativePreviewScale = () => {
+    const screenWidth=Number(window.screen?.width)||window.innerWidth;
+    const screenHeight=Number(window.screen?.height)||window.innerHeight;
+    return Math.max(0.5,Math.min(3,Math.min(screenWidth,screenHeight)/768));
+  };
+  const syncNativePreviewMetrics = () => {
+    const scale=getNativePreviewScale();
+    const root=document.documentElement;
+    root.style.setProperty("--gt-stage-width",`${540*scale}px`);
+    root.style.setProperty("--gt-stage-height",`${256*scale}px`);
+    root.style.setProperty("--gt-grid-size",`${20*scale}px`);
+  };
+  syncNativePreviewMetrics();
+  window.addEventListener("resize",syncNativePreviewMetrics);
+  window.addEventListener("orientationchange",syncNativePreviewMetrics);
+
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const lua = v => String(v ?? "").replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r?\n/g,"\\n");
   const getDialog = () => project.dialogs.find(d => d.id === activeDialogId) || project.dialogs[0];
@@ -497,7 +513,7 @@
     const item=getDialog()?.elements.find(e=>e.uid===buttonDrag.uid); if(!item)return;
     if(Math.hypot(ev.clientX-buttonDrag.startX,ev.clientY-buttonDrag.startY)>5)buttonDrag.moved=true;
     const maxX=Math.max(0,1-(Number(item.width)||.84)),maxY=Math.max(0,1-(Number(item.height)||.16));
-    const gridSize=20; // Match the visible 20px grid in .button-stage.
+    const gridSize=20*getNativePreviewScale(); // Match the native design grid after responsive scaling.
     const rawX=(ev.clientX-buttonDrag.rect.left-buttonDrag.offsetX);
     const rawY=(ev.clientY-buttonDrag.rect.top-buttonDrag.offsetY);
     const snappedX=Math.round(rawX/gridSize)*gridSize;
