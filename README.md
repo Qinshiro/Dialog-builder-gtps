@@ -1,6 +1,6 @@
 # GTPS Dialog Studio
 
-Browser-based visual builder for Growtopia / GTPS Cloud dialog strings and Lua snippets.
+Browser-based visual builder for Growtopia / GTPS Cloud Type 1 dialogs and Lua snippets.
 
 ## Run locally
 
@@ -16,8 +16,9 @@ You can also open `index.html` directly, though serving the folder locally is mo
 
 ## Included
 
-- Visual dialog canvas with text, item labels, textboxes, inputs, buttons, checkboxes, dropdowns, spacers, and raw syntax lines
-- Multiple dialogs, entry trigger, templates, test preview, and ordering controls
+- Visual dialog canvas with text, item labels, textboxes, inputs, freely positioned buttons, checkboxes, dropdowns, spacers, and raw syntax lines
+- Drag buttons directly around their dedicated canvas, or set X/Y and size in the properties panel
+- Type 1 server/client package generation with button IDs routed through native dialog responses
 - Lua generation, copy, and `.lua` download
 - Raw dialog string import; unrecognized rows stay as raw lines
 - Dialog/button/input validation
@@ -26,9 +27,15 @@ You can also open `index.html` directly, though serving the folder locally is mo
 
 ## Notes about generated Lua
 
-The generator uses the documented GTPS Cloud APIs `Player:onDialogRequest(message, delay, callback)`, `onPlayerCommandCallback`, and `onPlayerDialogCallback`. The documentation names the dialog callback parameter `dialogName`, but does not specify a payload shape for submitted input values. Therefore, the generator can create display code and basic dialog/button routing, while input-value handling or server-specific custom actions may need adjustment for your GTPS Cloud build. Validate the exported script on a test world/server before production use.
+The generator creates one Type 1 Lua package with `@Server` and `@Client` sections. The server sends ordinary native dialogs and handles `player.dialog_response`; a registered Type 1 dialog component renders and routes up to five freely positioned buttons per dialog. Button positions are normalized to the dialog component row.
 
-Reference: <https://dash.gtps.cloud/docs/type0>
+### Required button image asset
+
+For dialogs that contain positioned buttons, download [assets/dialog_hitbox.png](assets/dialog_hitbox.png) and upload it to GTPS Cloud **Server Assets** at the exact path `assets/dialog_hitbox.png`. The client script loads it when it starts. The image is a transparent hitbox; the dialog component draws each button's color and label over it. Activate this script on a Type 1 server with client Lua support.
+
+The generated script uses the documented `gt.dialog.register`, `gt.asset.texture`, `gt.command.register`, `gt.player.send_variant`, and `player.dialog_response` APIs. Input values and custom button handlers still need server-side validation/implementation as appropriate for your project.
+
+Type 1 references: [Lua-defined native dialog components](https://dash.gtps.cloud/docs/type1/reference/client/lua-client-dialog-api), [player variants and dialog replies](https://dash.gtps.cloud/docs/type1/reference/server/lua-variant-dialog-api), and [server commands](https://dash.gtps.cloud/docs/type1/reference/server/lua-command-api).
 
 ## Deploy to Vercel
 
@@ -43,4 +50,4 @@ The complete reference and script recipes are in [`docs/`](docs/):
 3. [Roles, titles, assets, Playmods, and button colors](docs/03-ADDITIONAL-REFERENCE.md)
 4. [Lua script examples](docs/04-LUA-SCRIPT-EXAMPLES.md)
 
-The reference is based on [GTPS Cloud Original Lua Docs](https://dash.gtps.cloud/docs/type0). Check signatures and behavior against the live docs and your server build before using scripts in production.
+The bundled `docs/` pages remain the original Type 0 API reference. The visual builder now generates Type 1 packages; check the Type 1 references above and confirm your server has Type 1 client support before using generated scripts.

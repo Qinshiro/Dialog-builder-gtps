@@ -7,7 +7,7 @@
     textbox: ["Textbox", "Read-only information block", "▤"],
     small_text: ["Small text", "Compact supporting text", "T"],
     input: ["Text input", "Player-entered value", "⌨"],
-    button: ["Button", "Clickable dialog action", "▱"],
+    button: ["Positioned button", "Drag a button anywhere in the dialog canvas", "▱"],
     checkbox: ["Checkbox", "On / off choice", "☑"],
     dropdown: ["Dropdown", "Choose one option", "⌄"],
     spacer: ["Spacer", "Add vertical breathing room", "↕"],
@@ -22,7 +22,7 @@
     textbox: { text: "Information text goes here.", style: "small" },
     small_text: { text: "Supporting text" },
     input: { label: "Amount", name: "amount", value: "1", width: 120, inputType: "text" },
-    button: { label: "Continue", id: "continue", color: 16766720, action: "close", target: "" },
+    button: { label: "Continue", id: "continue", color: 16766720, action: "close", target: "", x: 0.08, y: 0.08, width: 0.84, height: 0.16 },
     checkbox: { label: "Enable option", name: "enabled", checked: false },
     dropdown: { label: "Choose an option", name: "choice", options: "Option 1,Option 2", selected: 0 },
     spacer: { size: "small" },
@@ -37,7 +37,7 @@
       { uid: uid(), type: "textbox", text: "Build a dialog visually, then copy a Lua script for GTPS Cloud.", style: "small" },
       { uid: uid(), type: "spacer", size: "small" },
       { uid: uid(), type: "input", label: "Amount", name: "amount", value: "1", width: 120, inputType: "text" },
-      { uid: uid(), type: "button", label: "Continue", id: "continue", color: 16766720, action: "close", target: "" }
+      { uid: uid(), type: "button", label: "Continue", id: "continue", color: 16766720, action: "close", target: "", x: 0.08, y: 0.08, width: 0.84, height: 0.16 }
     ] }],
     roles: clone(DATA.roles), titles: clone(DATA.titles), customRoles: [], customTitles: [],
     trigger: { type: "command", command: "menu" }
@@ -52,7 +52,12 @@
   let selectedUid = project.dialogs?.[0]?.elements?.[0]?.uid || null;
   let category = "all", searchText = "", mobileTab = "canvas", undoStack = [], redoStack = [];
   let modalState = null, toastTimer, testMode = false;
+  let buttonDrag = null, suppressButtonClick = false;
   if (!project.favorites) project.favorites=[];
+  project.dialogs?.forEach(d => {
+    let buttonIndex=0;
+    d.elements?.forEach(e => { if(e.type!=="button")return; if(e.x==null||e.y==null||e.width==null||e.height==null)placeButtonOnGrid(e,buttonIndex); buttonIndex++; });
+  });
 
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const lua = v => String(v ?? "").replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r?\n/g,"\\n");
@@ -63,6 +68,10 @@
     if (number > 16777215) return "#e0b45b";
     return `#${Math.max(0, Number(number) || 0).toString(16).padStart(6,"0").slice(-6)}`;
   };
+  function placeButtonOnGrid(button,index) {
+    const col=index%2,row=Math.floor(index/2)%3;
+    button.x=col?0.52:0.05;button.y=0.07+row*0.29;button.width=0.43;button.height=0.19;
+  }
   function save() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     const el = document.querySelector(".save-state");
@@ -93,6 +102,7 @@
     if (d && type === "button") {
       let n=1; while(d.elements.some(x=>x.type==="button"&&x.id===`button_${n}`)) n++;
       el.id=`button_${n}`; el.label="New button";
+      placeButtonOnGrid(el,d.elements.filter(x=>x.type==="button").length);
     }
     if (d && ["input","checkbox","dropdown"].includes(type)) {
       const used=new Set(d.elements.map(x=>x.name)); let n=1; while(used.has(`field_${n}`)) n++;
@@ -102,6 +112,7 @@
   }
   function addElement(type) {
     const d = getDialog(); if (!d) return;
+    if(type==="button"&&d.elements.filter(x=>x.type==="button").length>=5)return toast("Type 1 supports up to 5 positioned buttons per dialog");
     const el = newElement(type); mutate(() => d.elements.push(el)); selectedUid = el.uid; render();
   }
   function insertElementAfter(type, targetUid) {
@@ -137,7 +148,7 @@
     else if (e.type === "textbox") content = `<span>${esc(e.text)}</span>`;
     else if (e.type === "small_text") content = `<span style="font-size:10px;color:#f0dcb8">${esc(e.text)}</span>`;
     else if (e.type === "input") content = `<span style="display:flex;align-items:center;gap:9px"><strong>${esc(e.label)}:</strong><input class="dialog-textbox" value="${esc(e.value)}" style="width:${Math.min(Number(e.width)||120,240)}px" ${testMode?`data-test-field="${esc(e.name)}"`:"readonly"}></span>`;
-    else if (e.type === "button") content = `<button class="dialog-button" style="background:${colorCss(e.color)};border-color:${colorCss(e.color)}" data-test-button="${esc(e.id)}">${esc(e.label)}</button>`;
+    else if (e.type === "button") return "";
     else if (e.type === "checkbox") content = `<span class="dialog-check"><span class="dialog-check-box">${e.checked?"✓":""}</span>${esc(e.label)}</span>`;
     else if (e.type === "dropdown") content = `<span style="display:flex;align-items:center;gap:8px"><strong>${esc(e.label)}:</strong><span class="dialog-select-preview">${esc((e.options||"Option 1").split(",")[e.selected||0]||"Select") } ▾</span></span>`;
     else if (e.type === "spacer") content = `<span style="display:block;height:${e.size==="big"?28:e.size==="medium"?18:9}px"></span>`;
@@ -146,8 +157,18 @@
   }
   function renderCanvas() {
     const d=getDialog(); if(!d) return `<div class="blank-state"><div class="blank-icon">▧</div><strong>No dialog selected</strong>Use New to create your first dialog.</div>`;
-    const items=d.elements.map(renderElement).join("");
+    const items=renderDialogElements(d);
     return `<div class="canvas-caption">PREVIEW CANVAS · ${esc(d.name)}</div><div class="dialog-frame" aria-label="Growtopia dialog preview"><button class="dialog-close-x" title="Close preview">×</button><div class="dialog-content">${items||'<div class="empty-props">Add elements from the left panel to start building.</div>'}</div><div class="dialog-footer"><button class="dialog-button" style="background:#f4ce35;border-color:#ffe887" data-test-button="close">Close</button></div></div>`;
+  }
+  function renderPositionedButton(e) {
+    const x=Number(e.x)||0,y=Number(e.y)||0,w=Number(e.width)||0.84,h=Number(e.height)||0.16;
+    return `<div class="positioned-button-wrap ${selectedUid===e.uid?"selected":""}" style="left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${h*100}%"><button class="dialog-button positioned-button ${selectedUid===e.uid?"selected":""}" data-select="${e.uid}" data-positioned-button="${e.uid}" data-test-button="${esc(e.id)}" style="background:${colorCss(e.color)};border-color:${colorCss(e.color)}">${esc(e.label)}</button><button class="positioned-delete" data-delete="${e.uid}" title="Delete button">×</button></div>`;
+  }
+  function renderDialogElements(d) {
+    const buttons=d.elements.filter(e=>e.type==="button"), firstButton=buttons[0]?.uid;
+    return d.elements.map((e,index)=>e.type==="button"
+      ? e.uid===firstButton ? `<div class="button-stage" data-button-stage="${esc(d.id)}"><div class="stage-help">BUTTON PLACEMENT · drag buttons inside this area</div>${buttons.map(renderPositionedButton).join("")}</div>` : ""
+      : renderElement(e,index)).join("");
   }
   function propField(key,label,value,opts={}) {
     const type=opts.type||"text"; let control;
@@ -168,6 +189,7 @@
     if(e.type==="input") fields+=propField("label","Label",e.label)+propField("name","Input name",e.name)+`<div class="field-row">${propField("value","Default value",e.value)}${propField("width","Width",e.width,{type:"number",min:50,max:400})}</div>`+propField("inputType","Input type",e.inputType,{type:"select",options:[["text","Text"],["number","Number"]]});
     if(e.type==="button") {
       fields+=propField("label","Button label",e.label)+propField("id","Button ID",e.id);
+      fields+=`<div class="field"><label>Position and size · percent</label><div class="field-row">${[["x","X",e.x],["y","Y",e.y],["width","Width",e.width],["height","Height",e.height]].map(([key,label,value])=>`<div><label>${label}</label><input type="number" data-position-prop="${key}" min="0" max="100" step="1" value="${Math.round((Number(value)||0)*100)}"></div>`).join("")}</div><div class="footer-help">Drag the button directly in the preview or enter its X/Y and size.</div></div>`;
       fields+=`<div class="field"><label>In-game color · ${esc(e.color)}</label><div class="color-select">${DATA.colors.slice(0,48).map((c,i)=>`<button class="color-dot ${Number(e.color)===c.value?"active":""}" data-color="${i}" title="${esc(c.name)} · ${c.value}" style="background:${colorCss(c.value)}"></button>`).join("")}</div><input data-prop="color" type="number" value="${esc(e.color)}" aria-label="Color code"><select data-color-select style="margin-top:6px;width:100%;border:1px solid var(--line2);background:#0d1119;border-radius:7px;padding:7px;font-size:10px">${DATA.colors.map((c,i)=>`<option value="${c.value}" data-index="${i}" ${Number(e.color)===c.value?"selected":""}>${esc(c.name)} — ${c.value}</option>`).join("")}</select></div>`;
       fields+=propField("action","Button action",e.action,{type:"select",options:[["close","Close dialog"],["open_dialog","Open another dialog"],["custom","Custom handler"]]});
       if(e.action==="open_dialog") fields+=propField("target","Target dialog",e.target,{type:"select",options:project.dialogs.map(x=>[x.id,x.name])});
@@ -175,7 +197,8 @@
     if(e.type==="checkbox") fields+=propField("label","Label",e.label)+propField("name","Field name",e.name)+propField("checked","Checked by default",e.checked,{type:"checkbox"});
     if(e.type==="dropdown") fields+=propField("label","Label",e.label)+propField("name","Field name",e.name)+propField("options","Options (comma separated)",e.options,{type:"textarea",rows:3})+propField("selected","Selected option index",e.selected,{type:"number",min:0});
     const maybeRaw=e.type==="raw"?`<div class="notice">Raw lines are copied into the generated script unchanged. Review this line in GTPS Cloud before using.</div>`:"";
-    return `<div class="prop-section"><div class="prop-title"><span>Editing: ${esc(labelForType(e.type).toLowerCase())}</span><span class="role-id">${esc(e.type)}</span></div>${maybeRaw}${fields}</div><div class="prop-section"><div class="prop-title">Dialog placement</div><div class="footer-help">Element order in this list determines its vertical position in the dialog. Use the arrow controls on the preview to move it.</div></div>`;
+    const help=e.type==="button"?"Button position is relative to the dialog's dedicated Type 1 button canvas.":"Element order in this list determines its vertical position in the dialog.";
+    return `<div class="prop-section"><div class="prop-title"><span>Editing: ${esc(labelForType(e.type).toLowerCase())}</span><span class="role-id">${esc(e.type)}</span></div>${maybeRaw}${fields}</div><div class="prop-section"><div class="prop-title">Dialog placement</div><div class="footer-help">${help}</div></div>`;
   }
   function luaElement(e) {
     if(e.type==="label") return `add_label|${lua(e.size||"small")}|${lua(e.text)}|${lua(e.align||"left")}|`;
@@ -183,7 +206,7 @@
     if(e.type==="textbox") return `add_textbox|${lua(e.text)}|${lua(e.style||"small")}|`;
     if(e.type==="small_text") return `add_smalltext|${lua(e.text)}|`;
     if(e.type==="input") return `add_text_input|${lua(e.name)}|${lua(e.label)}|${lua(e.value)}|${Number(e.width)||120}|${lua(e.inputType||"text")}|`;
-    if(e.type==="button") return `add_button|${lua(e.id)}|${lua(e.label)}|noflags|0|${Number(e.color)||0}|`;
+    if(e.type==="button") return "";
     if(e.type==="checkbox") return `add_checkbox|${lua(e.name)}|${lua(e.label)}|${e.checked?1:0}|`;
     if(e.type==="dropdown") return `add_dropdown|${lua(e.name)}|${lua(e.label)}|${lua(e.options)}|${Number(e.selected)||0}|`;
     if(e.type==="spacer") return `add_spacer|${lua(e.size||"small")}|`;
@@ -192,54 +215,86 @@
   }
   function generateLua() {
     if(!project.dialogs.length) return "-- Add a dialog to generate Lua.";
-    const lines=["-- Generated by GTPS Dialog Studio", "-- Review the API-specific lines against your GTPS Cloud build.", "", "local dialogFunctions = {}", ""];
-    for(const d of project.dialogs) {
-      const fn=`show_${d.id.replace(/[^A-Za-z0-9_]/g,"_")}`;
-      lines.push(`dialogFunctions[\"${lua(d.id)}\"] = function(world, player)`);
-      lines.push("    local dialog = {}", "    local insert = table.insert");
-      lines.push("    insert(dialog, \"set_default_color|`o\\n\")");
-      for(const e of d.elements) {
-        const row=luaElement(e);
-        lines.push(`    insert(dialog, \"${row}\\n\")`);
-      }
-      lines.push(`    insert(dialog, \"end_dialog|${lua(d.id)}|Cancel|Close\\n\")`);
-      lines.push("    player:onDialogRequest(table.concat(dialog))", "end", "");
-    }
-    if(project.trigger?.type === "command") {
-      const entry=project.dialogs.find(d=>d.isEntry)||project.dialogs[0];
-      lines.push("-- Entry trigger: /"+lua(project.trigger.command||"menu"));
-      lines.push("onPlayerCommandCallback(function(world, player, command)");
-      lines.push(`    if command == \"/${lua(project.trigger.command||"menu")}\" then`);
-      lines.push(`        dialogFunctions[\"${lua(entry.id)}\"](world, player)`);
-      lines.push("    end", "end)", "");
-    }
-    lines.push("-- Dialog response routing. Use the selected dialog/button IDs in your server's callback flow.");
-    lines.push("onPlayerDialogCallback(function(world, player, dialogName)");
-    for(const d of project.dialogs) {
-      for(const e of d.elements.filter(x=>x.type==="button")) {
-        if(e.action==="open_dialog" && e.target) {
-          lines.push(`    if dialogName == \"${lua(e.id)}\" then`);
-          lines.push(`        dialogFunctions[\"${lua(e.target)}\"](world, player)`);
-          lines.push("        return", "    end");
-        } else if(e.action==="custom") {
-          lines.push(`    if dialogName == \"${lua(e.id)}\" then`);
-          lines.push("        -- TODO: Add your custom button handler here.", "        return", "    end");
+    const componentName=d=>`add_ds_buttons_${project.dialogs.indexOf(d)+1}`;
+    const quote=value=>`"${lua(value)}"`;
+    const bodyFor=d=>{
+      const rows=["set_default_color|`o\n"];
+      let insertedButtons=false;
+      for(const e of d.elements){
+        if(e.type==="button"){
+          if(!insertedButtons){rows.push(`${componentName(d)}|${d.elements.filter(x=>x.type==="button").map(x=>lua(x.id)).join("|")}|\n`);insertedButtons=true;}
+          continue;
         }
+        rows.push(`${luaElement(e)}\n`);
+      }
+      rows.push(`end_dialog|${d.id}|Cancel|Close|\n`);
+      return rows.map(row=>`        ${quote(row)},`);
+    };
+    const lines=["-- Generated by GTPS Dialog Studio for GTPS Cloud Type 1", "-- Button placement uses a registered native dialog component.", "", "@Server", "local dialogBodies = {"];
+    for(const d of project.dialogs){lines.push(`    [${quote(d.id)}] = table.concat({`,...bodyFor(d),"    }),");}
+    lines.push("}","", "local function showDialog(event, dialogId)", "    local body = dialogBodies[dialogId]", "    if not body then return end", "    gt.player.send_variant(event.owner, event.session, event.member, {", "        name = \"OnDialogRequest\",", "        args = {{type = \"string\", value = body}},", "    })", "end", "");
+    if(project.trigger?.type==="command"){
+      const entry=project.dialogs.find(d=>d.isEntry)||project.dialogs[0];
+      lines.push(`gt.command.register(${quote(String(project.trigger.command||"menu").trim().replace(/^\\/+/,"").toLowerCase())}, function(event)`, `    showDialog(event, ${quote(entry.id)})`, "end)", "");
+    } else lines.push("-- Manual trigger selected: call showDialog(event, \"dialog_id\") from a Type 1 server event.", "");
+    lines.push("gt.on(\"player.dialog_response\", function(event)");
+    for(const d of project.dialogs){
+      for(const e of d.elements.filter(x=>x.type==="button")){
+        if(e.action==="open_dialog"&&e.target) lines.push(`    if event.dialog_name == ${quote(d.id)} and event.button == ${quote(e.id)} then`, `        showDialog(event, ${quote(e.target)})`, "        return", "    end");
+        else if(e.action==="custom") lines.push(`    if event.dialog_name == ${quote(d.id)} and event.button == ${quote(e.id)} then`, "        -- TODO: Add your custom handler here.", "        return", "    end");
       }
     }
-    lines.push("end)", "", "-- Note: Input field values depend on the callback payload supported by your GTPS Cloud build.");
+    lines.push("end)", "");
+    const positionedDialogs=project.dialogs.filter(d=>d.elements.some(e=>e.type==="button"));
+    if(positionedDialogs.length){
+      lines.push("@Client", "gt.on(\"client.started\", function()", "    local buttonHitbox = assert(gt.asset.texture({path = \"assets/dialog_hitbox.png\"}), \"Upload assets/dialog_hitbox.png to GTPS Cloud Server Assets\")");
+      positionedDialogs.forEach((d,index)=>{
+      const buttons=d.elements.filter(e=>e.type==="button");
+      const name=componentName(d),spec=[];
+      buttons.forEach((e,i)=>{
+        const x=Number(e.x)||0,y=Number(e.y)||0,w=Number(e.width)||.84,h=Number(e.height)||.16;
+        const n=v=>Number(Number(v).toFixed(4)).toString();
+        const rgb=Math.max(0,Number(e.color)||0)&0xffffff,rgba=((rgb*256)+255).toString(16).padStart(8,"0");
+        const label=String(e.label||"").replace(/`/g,"").replace(/[\r\n]+/g," ");
+        spec.push(`            {kind = \"image_button\", texture = buttonHitbox, x = ${n(x)}, y = ${n(y)}, width = ${n(w)}, height = ${n(h)}, button_arg = ${i+1}},`);
+        spec.push(`            {kind = \"rect\", x = ${n(x)}, y = ${n(y)}, width = ${n(w)}, height = ${n(h)}, color = 0x${rgba}, press_arg = ${i+1}},`);
+        spec.push(`            {kind = \"text\", text = ${quote(label)}, x = ${n(x)+""}, y = ${n(y)+""}, width = ${n(w)}, height = ${n(h)}, align = \"center\", color = 0xffffffff, press_arg = ${i+1}},`);
+      });
+      lines.push(`    gt.dialog.register(${quote(name)}, {height = 256, design_width = 540, primitives = {`,...spec,"        },", "    })");
+      });
+      lines.push("end)", "");
+    }
     return lines.join("\n");
   }
   function validate() {
     const errors=[]; const warnings=[];
+    if(project.trigger?.type==="command"&&!/^[a-z][a-z0-9_]{0,31}$/.test(String(project.trigger.command||"menu").trim().replace(/^\/+/,"").toLowerCase())) errors.push("Type 1 commands must be 1–32 lowercase letters, numbers, or underscores and start with a letter.");
     const dialogIds=new Set();
-    project.dialogs.forEach(d=>{ if(!d.id) errors.push(`Dialog \"${d.name}\" needs an ID.`); else if(dialogIds.has(d.id)) errors.push(`Duplicate dialog ID: ${d.id}`); dialogIds.add(d.id); });
+    project.dialogs.forEach(d=>{
+      if(!/^[A-Za-z0-9_]{1,64}$/.test(d.id||"")) errors.push(`Dialog ${d.name} needs a Type 1 ID using 1–64 letters, numbers, or underscores.`);
+      else if(dialogIds.has(d.id)) errors.push(`Duplicate dialog ID: ${d.id}`);
+      dialogIds.add(d.id);
+    });
     const buttonIds=new Set(), inputNames=new Set();
-    project.dialogs.forEach(d=>d.elements.forEach(e=>{
-      if(e.type==="button") { if(!e.id) errors.push(`Button in ${d.name} needs an ID.`); else if(buttonIds.has(e.id)) errors.push(`Duplicate button ID: ${e.id}`); buttonIds.add(e.id); if(e.action==="open_dialog"&&!project.dialogs.some(x=>x.id===e.target)) errors.push(`Button ${e.id} points to a missing dialog.`); }
-      if(e.type==="input"||e.type==="checkbox"||e.type==="dropdown") { if(!e.name) errors.push(`${labelForType(e.type)} in ${d.name} needs a field name.`); else if(inputNames.has(e.name)) warnings.push(`Field name repeated: ${e.name}`); inputNames.add(e.name); }
-      if(e.type==="raw") warnings.push("Raw dialog lines need a manual syntax check.");
-    }));
+    project.dialogs.forEach(d=>{
+      if(d.elements.filter(e=>e.type==="button").length>5) errors.push(`${d.name} can use at most 5 positioned buttons (Type 1 limits each component to 16 primitives).`);
+      d.elements.forEach(e=>{
+        if(e.type==="button") {
+          if(!/^[A-Za-z0-9_.-]{1,64}$/.test(e.id||"")) errors.push(`Button in ${d.name} needs an ID using 1–64 letters, numbers, dots, underscores, or hyphens.`);
+          else if(buttonIds.has(e.id)) errors.push(`Duplicate button ID: ${e.id}`);
+          buttonIds.add(e.id);
+          if(e.action==="open_dialog"&&!project.dialogs.some(x=>x.id===e.target)) errors.push(`Button ${e.id} points to a missing dialog.`);
+          const x=Number(e.x),y=Number(e.y),w=Number(e.width),h=Number(e.height);
+          if(![x,y,w,h].every(Number.isFinite)||w<=0||h<=0||x<0||y<0||x+w>1.0001||y+h>1.0001) errors.push(`Button ${e.id||"(unnamed)"} must fit inside its position canvas.`);
+        }
+        if(e.type==="input"||e.type==="checkbox"||e.type==="dropdown") {
+          if(!/^[A-Za-z0-9_]{1,64}$/.test(e.name||"")||["action","dialog_name"].includes(e.name)) errors.push(`${labelForType(e.type)} in ${d.name} needs a valid Type 1 field name.`);
+          else if(inputNames.has(e.name)) warnings.push(`Field name repeated: ${e.name}`);
+          inputNames.add(e.name);
+        }
+        if(e.type==="raw") warnings.push("Raw dialog lines need a manual syntax check.");
+      });
+    });
     return {errors,warnings};
   }
   function renderLibrary() {
@@ -253,11 +308,12 @@
   function renderRight() {
     const check=validate();
     let status=check.errors.length?`<div class="validation error show">${check.errors.map(esc).join("<br>")}</div>`:check.warnings.length?`<div class="validation show">${check.warnings.map(esc).join("<br>")}</div>`:`<div class="validation ok show">✓ No obvious issues found</div>`;
-    return `<div class="panel-head"><div><div class="panel-title"><span class="glyph">⚙</span> Properties & Lua</div><div class="subtle" style="margin-top:4px">Edit selection or copy generated code</div></div><button class="btn ghost tool-btn" data-open="roles" title="Manage roles and titles">♙</button></div><div class="right-content"><div class="prop-section"><div class="prop-title">Selected element</div>${renderProperties()}</div><div class="code-head"><div class="code-title"><span style="color:var(--green)">‹/›</span> Full Lua script</div><button class="btn violet" data-action="copy">▣ Copy Lua</button></div><textarea class="code-box" readonly spellcheck="false">${esc(generateLua())}</textarea>${status}<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" data-action="code-modal" style="flex:1">↗ Expand code</button><button class="btn" data-action="download-lua" style="flex:1">⇩ .lua</button></div><div class="footer-help" style="margin-top:8px">Generated for GTPS Cloud Lua. Test on a backup server before using in production.</div></div>`;
+    const assetNotice=project.dialogs.some(d=>d.elements.some(e=>e.type==="button"))?`<div class="notice" style="margin-top:8px">Type 1 client support is required. Upload <code>assets/dialog_hitbox.png</code> to GTPS Cloud Server Assets before activating this package.</div><button class="btn" data-action="download-hitbox" style="width:100%">⇩ Download button hitbox PNG</button>`:"";
+    return `<div class="panel-head"><div><div class="panel-title"><span class="glyph">⚙</span> Properties & Lua</div><div class="subtle" style="margin-top:4px">Edit selection or copy generated code</div></div><button class="btn ghost tool-btn" data-open="roles" title="Manage roles and titles">♙</button></div><div class="right-content"><div class="prop-section"><div class="prop-title">Selected element</div>${renderProperties()}</div><div class="code-head"><div class="code-title"><span style="color:var(--green)">‹/›</span> Type 1 Lua package</div><button class="btn violet" data-action="copy">▣ Copy Lua</button></div><textarea class="code-box" readonly spellcheck="false">${esc(generateLua())}</textarea>${status}<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" data-action="code-modal" style="flex:1">↗ Expand code</button><button class="btn" data-action="download-lua" style="flex:1">⇩ .lua</button></div>${assetNotice}</div>`;
   }
   function render() {
     const app=document.getElementById("app");
-    app.innerHTML=`<div class="app-shell"><header class="topbar"><div class="brand"><div class="brand-mark">▦</div><div><div class="brand-title">Dialog Studio</div><div class="brand-sub">GTPS Cloud · Lua builder</div></div></div><div class="top-project">◈ ${esc(project.projectName||"My Dialog Project")}</div><div class="top-actions"><button class="btn ghost" data-action="project-name">✎ <span class="label">Project</span></button><button class="btn" data-action="json-export">⇩ <span class="label">Export JSON</span></button><button class="btn ghost" data-action="reset">↺ <span class="label">Reset</span></button><span class="save-state"><span class="save-dot"></span> Saved locally</span></div></header><main class="workspace"><section class="panel left-panel ${mobileTab==="elements"?"mobile-active":""}">${renderLibrary()}</section><section class="panel editor-main ${mobileTab==="canvas"?"mobile-active":""}">${renderEditor()}</section><aside class="panel right-panel ${mobileTab==="properties"||mobileTab==="code"?"mobile-active":""}">${renderRight()}</aside></main><nav class="mobile-tabs"><button class="mobile-tab ${mobileTab==="elements"?"active":""}" data-mobile="elements"><span>▦</span>Elements</button><button class="mobile-tab ${mobileTab==="canvas"?"active":""}" data-mobile="canvas"><span>▧</span>Canvas</button><button class="mobile-tab ${mobileTab==="properties"?"active":""}" data-mobile="properties"><span>⚙</span>Props</button><button class="mobile-tab ${mobileTab==="code"?"active":""}" data-mobile="code"><span>‹/›</span>Lua</button></nav><div class="toast"></div>${modalState?renderModal():""}</div>`;
+    app.innerHTML=`<div class="app-shell"><header class="topbar"><div class="brand"><div class="brand-mark">▦</div><div><div class="brand-title">Dialog Studio</div><div class="brand-sub">GTPS Cloud · Type 1 builder</div></div></div><div class="top-project">◈ ${esc(project.projectName||"My Dialog Project")}</div><div class="top-actions"><button class="btn ghost" data-action="project-name">✎ <span class="label">Project</span></button><button class="btn" data-action="json-export">⇩ <span class="label">Export JSON</span></button><button class="btn ghost" data-action="reset">↺ <span class="label">Reset</span></button><span class="save-state"><span class="save-dot"></span> Saved locally</span></div></header><main class="workspace"><section class="panel left-panel ${mobileTab==="elements"?"mobile-active":""}">${renderLibrary()}</section><section class="panel editor-main ${mobileTab==="canvas"?"mobile-active":""}">${renderEditor()}</section><aside class="panel right-panel ${mobileTab==="properties"||mobileTab==="code"?"mobile-active":""}">${renderRight()}</aside></main><nav class="mobile-tabs"><button class="mobile-tab ${mobileTab==="elements"?"active":""}" data-mobile="elements"><span>▦</span>Elements</button><button class="mobile-tab ${mobileTab==="canvas"?"active":""}" data-mobile="canvas"><span>▧</span>Canvas</button><button class="mobile-tab ${mobileTab==="properties"?"active":""}" data-mobile="properties"><span>⚙</span>Props</button><button class="mobile-tab ${mobileTab==="code"?"active":""}" data-mobile="code"><span>‹/›</span>Lua</button></nav><div class="toast"></div>${modalState?renderModal():""}</div>`;
   }
   function renderModal() {
     const m=modalState;
@@ -312,8 +368,12 @@
   function downloadLua() {
     const blob=new Blob([generateLua()],{type:"text/plain"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`${getDialog()?.name||"dialogs"}.lua`; a.click(); URL.revokeObjectURL(a.href); toast("Lua file downloaded");
   }
+  async function downloadHitbox() {
+    try { const response=await fetch("assets/dialog_hitbox.png"); if(!response.ok)throw new Error("missing asset"); const blob=await response.blob(); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="dialog_hitbox.png"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); toast("Button hitbox PNG downloaded"); }
+    catch { toast("Host this project over HTTP to download the button asset"); }
+  }
   function importProject(file) {
-    const reader=new FileReader(); reader.onload=()=>{ try { const next=JSON.parse(reader.result); if(!Array.isArray(next.dialogs)) throw new Error("Invalid project file"); project=next; activeDialogId=project.dialogs[0]?.id; selectedUid=getDialog()?.elements[0]?.uid||null; save(); render(); toast("Project imported"); } catch(e){ toast("Could not import JSON project"); } }; reader.readAsText(file);
+    const reader=new FileReader(); reader.onload=()=>{ try { const next=JSON.parse(reader.result); if(!Array.isArray(next.dialogs)) throw new Error("Invalid project file"); project=next; project.dialogs.forEach(d=>{let n=0;d.elements.forEach(e=>{if(e.type==="button"){if(e.x==null||e.y==null||e.width==null||e.height==null)placeButtonOnGrid(e,n);n++;}});}); activeDialogId=project.dialogs[0]?.id; selectedUid=getDialog()?.elements[0]?.uid||null; save(); render(); toast("Project imported"); } catch(e){ toast("Could not import JSON project"); } }; reader.readAsText(file);
   }
   function parseRawText(text) {
     const lines=text.replace(/\\n/g,"\n").split(/\r?\n/).filter(s=>s.trim());
@@ -330,6 +390,8 @@
       else e={...newElement("raw"),text:line};
       result.push(e);
     }
+    let buttonIndex=getDialog().elements.filter(e=>e.type==="button").length;
+    result.forEach(e=>{if(e.type==="button")placeButtonOnGrid(e,buttonIndex++);});
     mutate(()=>{getDialog().elements.push(...result)}); selectedUid=result[0]?.uid||selectedUid; modalState=null; render(); toast(`${result.length} lines added to preview`);
   }
   function addDialog() {
@@ -348,8 +410,9 @@
     if(index===3){defs[0].text="Gacha Editor";defs[0].icon=836;defs[1].text="Edit your gacha settings here.";defs[2].label="Amount";defs[3].label="Amount";defs[4].label="Save";}
     if(index===2){defs[1].options=project.roles.concat(project.customRoles).map(r=>r.name).join(",");defs[1].label="Select role";}
     const usedButtons=new Set(), usedFields=new Set();
+    let buttonIndex=0;
     defs.forEach(el=>{
-      if(el.type==="button"){const base=el.id||"button";let id=base,n=2;while(usedButtons.has(id))id=`${base}_${n++}`;el.id=id;usedButtons.add(id);}
+      if(el.type==="button"){const base=el.id||"button";let id=base,n=2;while(usedButtons.has(id))id=`${base}_${n++}`;el.id=id;usedButtons.add(id);placeButtonOnGrid(el,buttonIndex++);}
       if(["input","checkbox","dropdown"].includes(el.type)){const base=el.name||"field";let name=base,n=2;while(usedFields.has(name))name=`${base}_${n++}`;el.name=name;usedFields.add(name);}
     });
     if(index===0&&defs[3])defs[3].action="close";
@@ -374,12 +437,12 @@
     if(name==="undo") return undo(); if(name==="redo") return redo();
     if(name==="copy") return copyLua(); if(name==="export"||name==="json-export") return exportJSON();
     if(name==="import") return document.getElementById("import-file").click();
-    if(name==="download-lua") return downloadLua(); if(name==="code-modal") return openModal("code");
+    if(name==="download-lua") return downloadLua(); if(name==="download-hitbox") return downloadHitbox(); if(name==="code-modal") return openModal("code");
     if(name==="project-name") return openModal("project-name");
     if(name==="parse-raw") return parseRawText(document.querySelector("[data-raw-input]")?.value||"");
     if(name==="save-trigger") {
       project.trigger.type=document.querySelector("[data-trigger-type]")?.value||"command";
-      project.trigger.command=document.querySelector("[data-trigger-command]")?.value.trim()||"menu";
+      project.trigger.command=(document.querySelector("[data-trigger-command]")?.value||"menu").trim().replace(/^\/+/,"").toLowerCase()||"menu";
       const target=document.querySelector("[data-trigger-entry]")?.value; project.dialogs.forEach(d=>d.isEntry=d.id===target);
       save(); closeModal(); return;
     }
@@ -391,6 +454,7 @@
   }
   document.addEventListener("click",ev=>{
     const target=ev.target.closest("button,[data-select]"); if(!target)return;
+    if(suppressButtonClick && target.hasAttribute("data-positioned-button")){suppressButtonClick=false;ev.preventDefault();ev.stopPropagation();return;}
     if(target.dataset.category){category=target.dataset.category;render();return;}
     if(target.dataset.add){addElement(target.dataset.add);return;}
     if(target.dataset.select){selectedUid=target.dataset.select;render();return;}
@@ -417,9 +481,43 @@
       return;
     }
   });
+  document.addEventListener("pointerdown", ev => {
+    const button=ev.target.closest("[data-positioned-button]");
+    if(!button||testMode||ev.button!==0)return;
+    const stage=button.closest("[data-button-stage]"); if(!stage)return;
+    const rect=stage.getBoundingClientRect(), buttonRect=button.getBoundingClientRect();
+    const item=getDialog()?.elements.find(e=>e.uid===button.dataset.positionedButton); if(!item)return;
+    selectedUid=item.uid;
+    document.querySelectorAll("[data-positioned-button]").forEach(el=>{const on=el.dataset.positionedButton===selectedUid;el.classList.toggle("selected",on);el.closest(".positioned-button-wrap")?.classList.toggle("selected",on);});
+    buttonDrag={uid:item.uid,pointerId:ev.pointerId,stage,rect,offsetX:ev.clientX-buttonRect.left,offsetY:ev.clientY-buttonRect.top,startX:ev.clientX,startY:ev.clientY,x:Number(item.x)||0,y:Number(item.y)||0,moved:false};
+    button.setPointerCapture?.(ev.pointerId); ev.preventDefault();
+  });
+  document.addEventListener("pointermove", ev => {
+    if(!buttonDrag||ev.pointerId!==buttonDrag.pointerId)return;
+    const item=getDialog()?.elements.find(e=>e.uid===buttonDrag.uid); if(!item)return;
+    if(Math.hypot(ev.clientX-buttonDrag.startX,ev.clientY-buttonDrag.startY)>5)buttonDrag.moved=true;
+    const maxX=Math.max(0,1-(Number(item.width)||.84)),maxY=Math.max(0,1-(Number(item.height)||.16));
+    buttonDrag.x=Math.max(0,Math.min(maxX,(ev.clientX-buttonDrag.rect.left-buttonDrag.offsetX)/buttonDrag.rect.width));
+    buttonDrag.y=Math.max(0,Math.min(maxY,(ev.clientY-buttonDrag.rect.top-buttonDrag.offsetY)/buttonDrag.rect.height));
+    const button=document.querySelector(`[data-positioned-button="${CSS.escape(item.uid)}"]`);
+    if(button){const wrap=button.closest(".positioned-button-wrap");if(wrap){wrap.style.left=`${buttonDrag.x*100}%`;wrap.style.top=`${buttonDrag.y*100}%`;}button.classList.add("dragging");}
+  });
+  const finishPositionedButtonDrag = ev => {
+    if(!buttonDrag||(ev&&ev.pointerId!==buttonDrag.pointerId))return;
+    const drag=buttonDrag;buttonDrag=null;
+    if(drag.moved){
+      suppressButtonClick=true;
+      const item=getDialog()?.elements.find(e=>e.uid===drag.uid);
+      if(item)mutate(()=>{item.x=drag.x;item.y=drag.y;});
+      setTimeout(()=>{suppressButtonClick=false;},250);
+    }else render();
+  };
+  document.addEventListener("pointerup",finishPositionedButtonDrag);
+  document.addEventListener("pointercancel",finishPositionedButtonDrag);
   document.addEventListener("input",ev=>{
     if(ev.target.matches("[data-search]")){searchText=ev.target.value;const pos=ev.target.selectionStart;render();const input=document.querySelector("[data-search]");input?.focus();input?.setSelectionRange(pos,pos);return;}
     if(ev.target.matches("[data-preset-search]")){modalState.search=ev.target.value;const pos=ev.target.selectionStart;render();const input=document.querySelector("[data-preset-search]");input?.focus();input?.setSelectionRange(pos,pos);return;}
+    if(ev.target.matches("[data-position-prop]")){const e=getElement();if(!e||e.type!=="button")return;const key=ev.target.dataset.positionProp;let value=Math.max(0,Math.min(100,Number(ev.target.value)||0))/100;e[key]=value;e.x=Math.min(e.x,1-e.width);e.y=Math.min(e.y,1-e.height);e.width=Math.min(e.width,1-e.x);e.height=Math.min(e.height,1-e.y);save();refreshLiveParts();return;}
     const key=ev.target.dataset.prop;
     if(key){const e=getElement();if(!e)return;const value=ev.target.type==="checkbox"?ev.target.checked:ev.target.type==="number"?Number(ev.target.value):ev.target.value;e[key]=value;save();refreshLiveParts();return;}
   });
@@ -434,7 +532,7 @@
   document.addEventListener("keydown",ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="z"){ev.preventDefault();ev.shiftKey?redo():undo();} if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="y"){ev.preventDefault();redo();} if(ev.key==="Escape"&&modalState)closeModal();});
   function refreshLiveParts() {
     const d=getDialog(); const content=document.querySelector(".dialog-content");
-    if(content&&d) content.innerHTML=d.elements.map(renderElement).join("");
+    if(content&&d) content.innerHTML=renderDialogElements(d);
     const code=document.querySelector(".code-box"); if(code&&!modalState) code.value=generateLua();
     const check=validate(); const status=document.querySelector(".validation");
     if(status){status.className=`validation show ${check.errors.length?"error":check.warnings.length?"":"ok"}`;status.innerHTML=check.errors.length?check.errors.map(esc).join("<br>"):check.warnings.length?check.warnings.map(esc).join("<br>"):"✓ No obvious issues found";}
