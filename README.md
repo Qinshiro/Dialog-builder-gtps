@@ -17,7 +17,7 @@ You can also open `index.html` directly, though serving the folder locally is mo
 ## Included
 
 - Visual dialog canvas with text, item labels, textboxes, inputs, buttons, checkboxes, dropdowns, spacers, and raw syntax lines
-- Multiple dialogs, entry trigger, templates, test preview, and drag-free ordering controls
+- Multiple dialogs, entry trigger, templates, test preview, and button drag-and-drop placement in the preview
 - Lua generation, copy, and `.lua` download
 - Raw dialog string import; unrecognized rows stay as raw lines
 - Dialog/button/input validation
