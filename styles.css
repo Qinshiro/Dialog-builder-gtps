@@ -5,5 +5,5 @@
 .positioned-button-wrap{position:absolute;z-index:1}.positioned-button-wrap.selected{z-index:3}.positioned-button{position:relative;width:100%;height:100%;padding:3px 6px;touch-action:none;user-select:none;cursor:grab}.positioned-button:active{cursor:grabbing}.positioned-button.selected{outline:2px solid #83d5ff;outline-offset:2px;z-index:3}.positioned-button.dragging{opacity:.78;cursor:grabbing}.positioned-delete{display:none;position:absolute;right:-7px;top:-7px;z-index:4;width:18px;height:18px;border:1px solid #f1a0a4;border-radius:4px;background:#e56a73;color:#381018;font-weight:900;line-height:1;padding:0}.positioned-button-wrap.selected .positioned-delete{display:block}
 
 /* Match the generated Type 1 dialog component canvas (540 × 256) and scale proportionally on narrow screens. */
-.dialog-frame{width:min(580px,100%)}
-.button-stage{width:100%;max-width:540px;aspect-ratio:540/256;height:auto;min-height:0}
+.dialog-frame{width:min(calc(var(--gt-stage-width,540px) + 40px),100%)}
+.button-stage{width:min(100%,var(--gt-stage-width,540px));max-width:none;height:var(--gt-stage-height,256px);min-height:0;background-size:var(--gt-grid-size,20px) var(--gt-grid-size,20px)}
