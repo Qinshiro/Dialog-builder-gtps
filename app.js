@@ -52,7 +52,6 @@
   let selectedUid = project.dialogs?.[0]?.elements?.[0]?.uid || null;
   let category = "all", searchText = "", mobileTab = "canvas", undoStack = [], redoStack = [];
   let modalState = null, toastTimer, testMode = false;
-  let buttonDrag = null, suppressDragClick = false;
   if (!project.favorites) project.favorites=[];
 
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
@@ -114,18 +113,6 @@
     if (j < 0 || j >= d.elements.length) return;
     mutate(() => { [d.elements[i], d.elements[j]] = [d.elements[j], d.elements[i]]; });
   }
-  function moveElementTo(uidValue, targetUid, after) {
-    const d = getDialog();
-    if (!d || uidValue === targetUid) return;
-    const from = d.elements.findIndex(e => e.uid === uidValue);
-    const target = d.elements.findIndex(e => e.uid === targetUid);
-    if (from < 0 || target < 0) return;
-    const to = target + (after ? 1 : 0) - (from < target ? 1 : 0);
-    if (from === to) return;
-    mutate(() => { const [item] = d.elements.splice(from, 1); d.elements.splice(to, 0, item); });
-    selectedUid = uidValue;
-    render();
-  }
   function deleteElement(uidValue) {
     if (!confirm("Delete this dialog element?")) return;
     mutate(() => { const d=getDialog(); d.elements=d.elements.filter(e=>e.uid!==uidValue); });
@@ -143,7 +130,7 @@
 
   function renderElement(e, index) {
     const selected = selectedUid === e.uid;
-    const actions = `<span class="item-tools">${e.type === "button" ? `<button class="tiny-tool drag-handle" data-drag-handle="${e.uid}" title="Drag to reposition" aria-label="Drag button to reposition">⠿</button>` : ""}<button class="tiny-tool" data-move="-1" data-uid="${e.uid}" title="Move up">↑</button><button class="tiny-tool" data-move="1" data-uid="${e.uid}" title="Move down">↓</button><button class="tiny-tool del" data-delete="${e.uid}" title="Delete">×</button></span>`;
+    const actions = `<span class="item-tools"><button class="tiny-tool" data-move="-1" data-uid="${e.uid}" title="Move up">↑</button><button class="tiny-tool" data-move="1" data-uid="${e.uid}" title="Move down">↓</button><button class="tiny-tool del" data-delete="${e.uid}" title="Delete">×</button></span>`;
     let content = "";
     if (e.type === "label") content = `<span>${esc(e.text)}</span>`;
     else if (e.type === "label_icon") content = `<span class="dialog-label-icon"><span class="dialog-icon">${esc(e.icon)}</span><strong>${esc(e.text)}</strong></span>`;
@@ -188,7 +175,7 @@
     if(e.type==="checkbox") fields+=propField("label","Label",e.label)+propField("name","Field name",e.name)+propField("checked","Checked by default",e.checked,{type:"checkbox"});
     if(e.type==="dropdown") fields+=propField("label","Label",e.label)+propField("name","Field name",e.name)+propField("options","Options (comma separated)",e.options,{type:"textarea",rows:3})+propField("selected","Selected option index",e.selected,{type:"number",min:0});
     const maybeRaw=e.type==="raw"?`<div class="notice">Raw lines are copied into the generated script unchanged. Review this line in GTPS Cloud before using.</div>`:"";
-    return `<div class="prop-section"><div class="prop-title"><span>Editing: ${esc(labelForType(e.type).toLowerCase())}</span><span class="role-id">${esc(e.type)}</span></div>${maybeRaw}${fields}</div><div class="prop-section"><div class="prop-title">Dialog placement</div><div class="footer-help">Drag the ⠿ handle on a button and drop it above or below another element to change its position. The arrows also work on touch screens.</div></div>`;
+    return `<div class="prop-section"><div class="prop-title"><span>Editing: ${esc(labelForType(e.type).toLowerCase())}</span><span class="role-id">${esc(e.type)}</span></div>${maybeRaw}${fields}</div><div class="prop-section"><div class="prop-title">Dialog placement</div><div class="footer-help">Element order in this list determines its vertical position in the dialog. Use the arrow controls on the preview to move it.</div></div>`;
   }
   function luaElement(e) {
     if(e.type==="label") return `add_label|${lua(e.size||"small")}|${lua(e.text)}|${lua(e.align||"left")}|`;
@@ -404,7 +391,6 @@
   }
   document.addEventListener("click",ev=>{
     const target=ev.target.closest("button,[data-select]"); if(!target)return;
-    if(suppressDragClick && target.hasAttribute("data-drag-handle")){suppressDragClick=false;ev.preventDefault();ev.stopPropagation();return;}
     if(target.dataset.category){category=target.dataset.category;render();return;}
     if(target.dataset.add){addElement(target.dataset.add);return;}
     if(target.dataset.select){selectedUid=target.dataset.select;render();return;}
@@ -431,46 +417,6 @@
       return;
     }
   });
-  document.addEventListener("pointerdown", ev => {
-    const handle = ev.target.closest("[data-drag-handle]");
-    if (!handle || ev.button !== 0) return;
-    const item = handle.closest(".dialog-item");
-    if (!item) return;
-    ev.preventDefault();
-    buttonDrag = { uid: handle.dataset.dragHandle, pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, moved: false, targetUid: null, after: false };
-    item.classList.add("dragging");
-  });
-  document.addEventListener("pointermove", ev => {
-    if (!buttonDrag || ev.pointerId !== buttonDrag.pointerId) return;
-    const source = document.querySelector(`[data-select="${CSS.escape(buttonDrag.uid)}"]`);
-    const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".dialog-item");
-    document.querySelectorAll(".dialog-item.drop-before,.dialog-item.drop-after").forEach(el => el.classList.remove("drop-before", "drop-after"));
-    if (!source) return;
-    if (Math.hypot(ev.clientX - buttonDrag.startX, ev.clientY - buttonDrag.startY) > 6) buttonDrag.moved = true;
-    if (hit && hit !== source) {
-      const rect = hit.getBoundingClientRect();
-      const after = ev.clientY > rect.top + rect.height / 2;
-      hit.classList.add(after ? "drop-after" : "drop-before");
-      buttonDrag.targetUid = hit.dataset.select;
-      buttonDrag.after = after;
-    } else {
-      buttonDrag.targetUid = null;
-    }
-  });
-  const finishButtonDrag = ev => {
-    if (!buttonDrag || (ev && ev.pointerId !== buttonDrag.pointerId)) return;
-    const drag = buttonDrag;
-    document.querySelectorAll(".dialog-item.dragging,.dialog-item.drop-before,.dialog-item.drop-after").forEach(el => el.classList.remove("dragging", "drop-before", "drop-after"));
-    buttonDrag = null;
-    if (drag.moved) {
-      suppressDragClick = true;
-      if (drag.targetUid) moveElementTo(drag.uid, drag.targetUid, drag.after);
-      else toast("Drop the button over an element to place it");
-      setTimeout(() => { suppressDragClick = false; }, 250);
-    }
-  };
-  document.addEventListener("pointerup", finishButtonDrag);
-  document.addEventListener("pointercancel", finishButtonDrag);
   document.addEventListener("input",ev=>{
     if(ev.target.matches("[data-search]")){searchText=ev.target.value;const pos=ev.target.selectionStart;render();const input=document.querySelector("[data-search]");input?.focus();input?.setSelectionRange(pos,pos);return;}
     if(ev.target.matches("[data-preset-search]")){modalState.search=ev.target.value;const pos=ev.target.selectionStart;render();const input=document.querySelector("[data-preset-search]");input?.focus();input?.setSelectionRange(pos,pos);return;}
