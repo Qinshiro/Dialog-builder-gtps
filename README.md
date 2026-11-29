@@ -17,7 +17,7 @@ You can also open `index.html` directly, though serving the folder locally is mo
 ## Included
 
 - Visual dialog canvas with text, item labels, textboxes, inputs, freely positioned buttons, checkboxes, dropdowns, spacers, and raw syntax lines
-- Drag buttons directly around their dedicated canvas, or set X/Y and size in the properties panel
+- Drag buttons directly around their dedicated canvas; positions snap to the visible 20 px grid, or set X/Y and size in the properties panel
 - Type 1 server/client package generation with button IDs routed through native dialog responses
 - Lua generation, copy, and `.lua` download
 - Raw dialog string import; unrecognized rows stay as raw lines
