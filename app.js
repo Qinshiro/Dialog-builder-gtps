@@ -497,8 +497,13 @@
     const item=getDialog()?.elements.find(e=>e.uid===buttonDrag.uid); if(!item)return;
     if(Math.hypot(ev.clientX-buttonDrag.startX,ev.clientY-buttonDrag.startY)>5)buttonDrag.moved=true;
     const maxX=Math.max(0,1-(Number(item.width)||.84)),maxY=Math.max(0,1-(Number(item.height)||.16));
-    buttonDrag.x=Math.max(0,Math.min(maxX,(ev.clientX-buttonDrag.rect.left-buttonDrag.offsetX)/buttonDrag.rect.width));
-    buttonDrag.y=Math.max(0,Math.min(maxY,(ev.clientY-buttonDrag.rect.top-buttonDrag.offsetY)/buttonDrag.rect.height));
+    const gridSize=20; // Match the visible 20px grid in .button-stage.
+    const rawX=(ev.clientX-buttonDrag.rect.left-buttonDrag.offsetX);
+    const rawY=(ev.clientY-buttonDrag.rect.top-buttonDrag.offsetY);
+    const snappedX=Math.round(rawX/gridSize)*gridSize;
+    const snappedY=Math.round(rawY/gridSize)*gridSize;
+    buttonDrag.x=Math.max(0,Math.min(maxX,snappedX/buttonDrag.rect.width));
+    buttonDrag.y=Math.max(0,Math.min(maxY,snappedY/buttonDrag.rect.height));
     const button=document.querySelector(`[data-positioned-button="${CSS.escape(item.uid)}"]`);
     if(button){const wrap=button.closest(".positioned-button-wrap");if(wrap){wrap.style.left=`${buttonDrag.x*100}%`;wrap.style.top=`${buttonDrag.y*100}%`;}button.classList.add("dragging");}
   });
